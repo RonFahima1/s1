@@ -1,5 +1,4 @@
-# SentinelOne quick install for 64-bit Windows 8 / Server 2012 and above
-# Run in PowerShell as administrator:
+# SentinelOne install: Windows 10 1607, Server 2016 and above (64-bit)
 # [Net.ServicePointManager]::SecurityProtocol=3072; irm https://raw.githubusercontent.com/RonFahima1/s1/main/install.ps1 | iex
 function Install-S1 {
   $ErrorActionPreference = 'Stop'
@@ -7,18 +6,12 @@ function Install-S1 {
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
   $repo    = 'RonFahima1/s1'
   $build   = [int](Get-WmiObject Win32_OperatingSystem).BuildNumber
-  if ($build -ge 14393) {      # Windows 10 1607, Server 2016 and above
-    $version = '26.2.4.208'
-    $sha256  = 'f1cb1033c6f8b0ce61bc395e55859b95d0deddb7708350b64653c787ec4cbf86'
-  } elseif ($build -ge 9600) { # Windows 8.1, Server 2012 R2
-    $version = '26.1.5.223'
-    $sha256  = 'd664cdd909ec2e275d297c227c9ff9ccb1977a7216341d7f26c89f40d04ab659'
-  } elseif ($build -eq 9200) { # Windows 8, Server 2012
-    $version = '23.2.3.358'
-    $sha256  = 'fd324d65438b457475ba276a99a0f7d2a3cf945d8ce1da87d055957b9e9a1152'
-  } else {
-    Write-Host "FAILED: Windows build $build is too old. Server 2012 or newer is needed." -ForegroundColor Red; return
+  if ($build -lt 14393) {
+    Write-Host 'This Windows needs the other script. Run this command instead:' -ForegroundColor Yellow
+    Write-Host '[Net.ServicePointManager]::SecurityProtocol=3072; irm https://raw.githubusercontent.com/RonFahima1/s1/main/install-old.ps1 | iex'; return
   }
+  $version = '26.2.4.208'
+  $sha256  = 'f1cb1033c6f8b0ce61bc395e55859b95d0deddb7708350b64653c787ec4cbf86'
   $token   = 'eyJ1cmwiOiAiaHR0cHM6Ly9ldWNlMS1zd3ByZDIuc2VudGluZWxvbmUubmV0IiwgInNpdGVfa2V5IjogIjcwZTgxNGRhNDQ2NWY3M2JjY2Y1NjQ5ZGRkODQ2ODFkNzNlNDA3ODJmZTM1N2U3NDQ5MmU3YWYxNGVhNDJmOTcifQ=='
   $msiUrl  = "https://github.com/$repo/releases/download/v$version/SentinelInstaller_windows_64bit_v$($version -replace '\.', '_').msi"
 
@@ -35,10 +28,6 @@ function Install-S1 {
   if (Get-Service SentinelAgent -ErrorAction SilentlyContinue) {
     $old = Get-Item 'C:\Program Files\SentinelOne\Sentinel Agent *' -ErrorAction SilentlyContinue | Select-Object -Last 1
     Write-Host "Already installed: $($old.Name). Nothing was changed. Upgrades are done from the SentinelOne console." -ForegroundColor Green; return
-  }
-
-  if ($build -eq 9600 -and -not (Get-HotFix -Id KB2919355 -ErrorAction SilentlyContinue)) {
-    Write-Host 'NOTE: Windows update KB2919355 was not found. If the installation fails, install it, restart, and try again.' -ForegroundColor Yellow
   }
 
   $msi = Join-Path $env:SystemRoot "Temp\S1-$([guid]::NewGuid().ToString('N')).msi"
