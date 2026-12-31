@@ -19,10 +19,9 @@ function Install-S1 {
     Write-Host 'FAILED: this package is only for 64-bit Intel/AMD Windows.' -ForegroundColor Red; return
   }
 
-  $old = Get-Item 'C:\Program Files\SentinelOne\Sentinel Agent *' -ErrorAction SilentlyContinue |
-    ForEach-Object { [version]($_.Name -replace '^Sentinel Agent ', '') } | Sort-Object | Select-Object -Last 1
-  if ((Get-Service SentinelAgent -ErrorAction SilentlyContinue) -and $old -ge [version]$version) {
-    Write-Host "SentinelOne $old is already installed. Nothing was changed." -ForegroundColor Green; return
+  if (Get-Service SentinelAgent -ErrorAction SilentlyContinue) {
+    $old = Get-Item 'C:\Program Files\SentinelOne\Sentinel Agent *' -ErrorAction SilentlyContinue | Select-Object -Last 1
+    Write-Host "Already installed: $($old.Name). Nothing was changed. Upgrades are done from the SentinelOne console." -ForegroundColor Green; return
   }
 
   $msi = Join-Path $env:SystemRoot "Temp\S1-$([guid]::NewGuid().ToString('N')).msi"
