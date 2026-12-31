@@ -37,10 +37,6 @@ function Install-S1 {
     Write-Host "Already installed: $($old.Name). Nothing was changed. Upgrades are done from the SentinelOne console." -ForegroundColor Green; return
   }
 
-  if ($build -eq 9600 -and -not (Get-HotFix -Id KB2919355 -ErrorAction SilentlyContinue)) {
-    Write-Host 'NOTE: Windows update KB2919355 was not found. If the installation fails, install it, restart, and try again.' -ForegroundColor Yellow
-  }
-
   $msi = Join-Path $env:SystemRoot "Temp\S1-$([guid]::NewGuid().ToString('N')).msi"
   $log = Join-Path $env:SystemRoot 'Temp\SentinelInstall.log'
   try {
@@ -91,7 +87,10 @@ function Install-S1 {
       Write-Host "  Still installing ($sec seconds)..."
       if ($sec -ge 900) { throw "The installer is still running after 15 minutes. Do not start it again. Log: $log" }
     }
-    if ($p.ExitCode -notin 0, 3010, 1641) { throw "Installer error $($p.ExitCode). Log: $log" }
+    if ($p.ExitCode -notin 0, 3010, 1641) { 
+      if ($build -eq 9600) { Write-Host 'On Server 2012 R2 check that Windows update KB2919355 is installed, then restart and try again.' -ForegroundColor Yellow }
+      throw "Installer error $($p.ExitCode). Log: $log"
+    }
     for ($i = 0; $i -lt 30 -and (Get-Service SentinelAgent -ErrorAction SilentlyContinue).Status -ne 'Running'; $i++) { Start-Sleep 1 }
     if ((Get-Service SentinelAgent -ErrorAction SilentlyContinue).Status -ne 'Running') { throw 'Installed, but the agent is not running. Restart the computer and check again.' }
     Write-Host "SUCCESS: SentinelOne is installed and running ($([int]$t.Elapsed.TotalSeconds) seconds in total)." -ForegroundColor Green
