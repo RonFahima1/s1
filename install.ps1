@@ -1,4 +1,4 @@
-# SentinelOne quick install for 64-bit Windows 8.1 / Server 2012 R2 and above
+# SentinelOne quick install for 64-bit Windows 8 / Server 2012 and above
 # Run in PowerShell as administrator:
 # [Net.ServicePointManager]::SecurityProtocol=3072; irm https://raw.githubusercontent.com/RonFahima1/s1/main/install.ps1 | iex
 function Install-S1 {
@@ -13,8 +13,11 @@ function Install-S1 {
   } elseif ($build -ge 9600) { # Windows 8.1, Server 2012 R2
     $version = '26.1.5.223'
     $sha256  = 'd664cdd909ec2e275d297c227c9ff9ccb1977a7216341d7f26c89f40d04ab659'
+  } elseif ($build -eq 9200) { # Windows 8, Server 2012
+    $version = '23.2.3.358'
+    $sha256  = 'fd324d65438b457475ba276a99a0f7d2a3cf945d8ce1da87d055957b9e9a1152'
   } else {
-    Write-Host "FAILED: Windows build $build is too old. Server 2012 R2 or newer is needed." -ForegroundColor Red; return
+    Write-Host "FAILED: Windows build $build is too old. Server 2012 or newer is needed." -ForegroundColor Red; return
   }
   $token   = 'eyJ1cmwiOiAiaHR0cHM6Ly9ldWNlMS1zd3ByZDIuc2VudGluZWxvbmUubmV0IiwgInNpdGVfa2V5IjogIjcwZTgxNGRhNDQ2NWY3M2JjY2Y1NjQ5ZGRkODQ2ODFkNzNlNDA3ODJmZTM1N2U3NDQ5MmU3YWYxNGVhNDJmOTcifQ=='
   $msiUrl  = "https://github.com/$repo/releases/download/v$version/SentinelInstaller_windows_64bit_v$($version -replace '\.', '_').msi"
@@ -34,13 +37,24 @@ function Install-S1 {
     Write-Host "Already installed: $($old.Name). Nothing was changed. Upgrades are done from the SentinelOne console." -ForegroundColor Green; return
   }
 
+  if ($build -eq 9600 -and -not (Get-HotFix -Id KB2919355 -ErrorAction SilentlyContinue)) {
+    Write-Host 'NOTE: Windows update KB2919355 was not found. If the installation fails, install it, restart, and try again.' -ForegroundColor Yellow
+  }
+
   $msi = Join-Path $env:SystemRoot "Temp\S1-$([guid]::NewGuid().ToString('N')).msi"
   $log = Join-Path $env:SystemRoot 'Temp\SentinelInstall.log'
   try {
     $t = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "Downloading SentinelOne $version..."
-    (New-Object Net.WebClient).DownloadFile($msiUrl, $msi)
-    if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $sha256) { throw 'The downloaded file is damaged. Run the command again.' }
+    $wc = New-Object Net.WebClient
+    $wc.DownloadFile($msiUrl, $msi)
+    $skew = 0
+    if ($wc.ResponseHeaders['Date']) { $skew = [int][math]::Abs(((Get-Date).ToUniversalTime() - ([datetime]::Parse($wc.ResponseHeaders['Date'], [Globalization.CultureInfo]::InvariantCulture)).ToUniversalTime()).TotalMinutes) }
+    if ($skew -gt 10) { Write-Host "WARNING: the clock of this computer is wrong by $skew minutes. Fix it, or the agent will not connect to the console." -ForegroundColor Yellow }
+    # Get-FileHash does not exist in PowerShell 3 (Server 2012)
+    $fs = [IO.File]::OpenRead($msi)
+    try { $hash = [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($fs)) -replace '-', '' } finally { $fs.Close() }
+    if ($hash -ne $sha256) { throw 'The downloaded file is damaged. Run the command again.' }
     $dl = [int]$t.Elapsed.TotalSeconds
     Write-Host "Downloaded in $dl seconds. Installing..."
     $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /l* `"$log`" SITE_TOKEN=$token"
