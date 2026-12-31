@@ -4,10 +4,11 @@ rem Exit codes: 0 = agent is running, 1 = failed, 5 = administrator approval was
 setlocal
 title SentinelOne Install
 set "URL=https://raw.githubusercontent.com/RonFahima1/s1/d66261c6ec35a223b36b129ca61ee14694442231/install.ps1"
-if "%PROCESSOR_ARCHITEW6432%"=="AMD64" (
-  "%SystemRoot%\Sysnative\cmd.exe" /c ""%~f0" %~1"
-  exit /b
-)
+if not "%PROCESSOR_ARCHITEW6432%"=="AMD64" goto native
+"%SystemRoot%\Sysnative\cmd.exe" /c ""%~f0" %~1"
+exit /b
+
+:native
 fltmc >nul 2>&1
 if not errorlevel 1 goto admin
 if /i "%~1"=="/s" exit /b 5
