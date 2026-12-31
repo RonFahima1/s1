@@ -3,7 +3,7 @@ rem SentinelOne installer. Double-click it, or run silently from GPO/RMM as SYST
 rem Exit codes: 0 = agent is running, 1 = failed, 5 = administrator approval was not given
 setlocal
 title SentinelOne Install
-set "URL=https://raw.githubusercontent.com/RonFahima1/s1/{"message":"Invalid request.\n\n\"sha\" wasn't supplied.","documentation_url":"https://docs.github.com/rest/repos/contents#create-or-update-file-contents","status":"422"}/install.ps1"
+set "URL=https://raw.githubusercontent.com/RonFahima1/s1/d66261c6ec35a223b36b129ca61ee14694442231/install.ps1"
 if "%PROCESSOR_ARCHITEW6432%"=="AMD64" (
   "%SystemRoot%\Sysnative\cmd.exe" /c ""%~f0" %~1"
   exit /b
