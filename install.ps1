@@ -1,18 +1,28 @@
-# SentinelOne quick install for 64-bit Windows 10 1607 and above
+# SentinelOne quick install for 64-bit Windows 8.1 / Server 2012 R2 and above
+# Run in PowerShell as administrator:
+# [Net.ServicePointManager]::SecurityProtocol=3072; irm https://raw.githubusercontent.com/RonFahima1/s1/main/install.ps1 | iex
 function Install-S1 {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
   $repo    = 'RonFahima1/s1'
-  $version = '26.2.4.208'
-  $sha256  = 'f1cb1033c6f8b0ce61bc395e55859b95d0deddb7708350b64653c787ec4cbf86'
+  $build   = [int](Get-WmiObject Win32_OperatingSystem).BuildNumber
+  if ($build -ge 14393) {      # Windows 10 1607, Server 2016 and above
+    $version = '26.2.4.208'
+    $sha256  = 'f1cb1033c6f8b0ce61bc395e55859b95d0deddb7708350b64653c787ec4cbf86'
+  } elseif ($build -ge 9600) { # Windows 8.1, Server 2012 R2
+    $version = '26.1.5.223'
+    $sha256  = 'd664cdd909ec2e275d297c227c9ff9ccb1977a7216341d7f26c89f40d04ab659'
+  } else {
+    Write-Host "FAILED: Windows build $build is too old. Server 2012 R2 or newer is needed." -ForegroundColor Red; return
+  }
   $token   = 'eyJ1cmwiOiAiaHR0cHM6Ly9ldWNlMS1zd3ByZDIuc2VudGluZWxvbmUubmV0IiwgInNpdGVfa2V5IjogIjcwZTgxNGRhNDQ2NWY3M2JjY2Y1NjQ5ZGRkODQ2ODFkNzNlNDA3ODJmZTM1N2U3NDQ5MmU3YWYxNGVhNDJmOTcifQ=='
-  $msiUrl  = "https://github.com/$repo/releases/download/v$version/SentinelInstaller_windows_64bit_v26_2_4_208.msi"
+  $msiUrl  = "https://github.com/$repo/releases/download/v$version/SentinelInstaller_windows_64bit_v$($version -replace '\.', '_').msi"
 
   $me = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
   if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host 'Asking for administrator rights...'
-    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/$repo/main/install.ps1 | iex`""
+    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -Command `"[Net.ServicePointManager]::SecurityProtocol=3072; irm https://raw.githubusercontent.com/$repo/main/install.ps1 | iex`""
     return
   }
   if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or -not [Environment]::Is64BitOperatingSystem) {
