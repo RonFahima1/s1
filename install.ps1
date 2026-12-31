@@ -46,8 +46,26 @@ function Install-S1 {
   try {
     $t = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "Downloading SentinelOne $version..."
-    $wc = New-Object Net.WebClient
-    $wc.DownloadFile($msiUrl, $msi)
+    for ($try = 1; $try -le 3; $try++) {
+      $wc = New-Object Net.WebClient
+      $problem = $null
+      try {
+        $task = $wc.DownloadFileTaskAsync($msiUrl, $msi)
+        $last = -1; $idle = 0; $sec = 0
+        while (-not $task.IsCompleted) {
+          Start-Sleep 1; $sec++
+          $now = 0; if (Test-Path $msi) { $now = (New-Object IO.FileInfo($msi)).Length }
+          if ($now -gt $last) { $last = $now; $idle = 0 } else { $idle++ }
+          if ($sec % 5 -eq 0) { Write-Host "  $([int]($now / 1MB)) MB" }
+          if ($idle -ge 60) { $wc.CancelAsync(); throw 'the download stopped moving for 60 seconds' }
+        }
+        if ($task.IsFaulted) { throw $task.Exception.GetBaseException().Message }
+      } catch { $problem = $_.Exception.Message }
+      if (-not $problem) { break }
+      Write-Host "Download attempt $try of 3 failed: $problem" -ForegroundColor Yellow
+      Start-Sleep 3
+    }
+    if ($problem) { throw "Could not download the installer: $problem" }
     $skew = 0
     if ($wc.ResponseHeaders['Date']) { $skew = [int][math]::Abs(((Get-Date).ToUniversalTime() - ([datetime]::Parse($wc.ResponseHeaders['Date'], [Globalization.CultureInfo]::InvariantCulture)).ToUniversalTime()).TotalMinutes) }
     if ($skew -gt 10) { Write-Host "WARNING: the clock of this computer is wrong by $skew minutes. Fix it, or the agent will not connect to the console." -ForegroundColor Yellow }
@@ -57,7 +75,22 @@ function Install-S1 {
     if ($hash -ne $sha256) { throw 'The downloaded file is damaged. Run the command again.' }
     $dl = [int]$t.Elapsed.TotalSeconds
     Write-Host "Downloaded in $dl seconds. Installing..."
-    $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /l* `"$log`" SITE_TOKEN=$token"
+    # Wait while another Windows installation is running (at most 5 minutes)
+    for ($i = 0; $i -lt 60; $i++) {
+      $busy = $false
+      try { ([Threading.Mutex]::OpenExisting('Global\_MSIExecute')).Close(); $busy = $true }
+      catch { if ($_.Exception.GetBaseException() -is [UnauthorizedAccessException]) { $busy = $true } }
+      if (-not $busy) { break }
+      if ($i % 6 -eq 0) { Write-Host '  Another installation is running on this computer. Waiting...' }
+      Start-Sleep 5
+    }
+    if ($busy) { throw 'Another installation has been running for 5 minutes. Finish it or restart the computer, then run this again.' }
+    $p = Start-Process msiexec.exe -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /l* `"$log`" SITE_TOKEN=$token"
+    $null = $p.Handle
+    for ($sec = 10; -not $p.WaitForExit(10000); $sec += 10) {
+      Write-Host "  Still installing ($sec seconds)..."
+      if ($sec -ge 900) { throw "The installer is still running after 15 minutes. Do not start it again. Log: $log" }
+    }
     if ($p.ExitCode -notin 0, 3010, 1641) { throw "Installer error $($p.ExitCode). Log: $log" }
     for ($i = 0; $i -lt 30 -and (Get-Service SentinelAgent -ErrorAction SilentlyContinue).Status -ne 'Running'; $i++) { Start-Sleep 1 }
     if ((Get-Service SentinelAgent -ErrorAction SilentlyContinue).Status -ne 'Running') { throw 'Installed, but the agent is not running. Restart the computer and check again.' }
